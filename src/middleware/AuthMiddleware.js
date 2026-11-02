@@ -12,7 +12,7 @@ const AppError = require('../utils/AppError')
         try{
             const [Schema, token] = GEToken.split(" ")
 
-            if(Schema !== "Bearer" || !token) {throw new AppError("invalid token", 403);}
+            if(Schema !== "Bearer" || !token) {throw new AppError("invalid token", 401);}
 
             const decode = jwt.verify(token, process.env.SECRET_JWT)
 
@@ -21,6 +21,11 @@ const AppError = require('../utils/AppError')
             next()
         }
         catch(err){
+            // jsonwebtoken errors (expired, malformed, bad signature)
+            if(err.name === "JsonWebTokenError" || err.name === "TokenExpiredError"){
+                return next(new AppError(err.name === "TokenExpiredError" ? "Session expired, please sign in again" : "invalid token", 401))
+            }
+
             next(err)
         }
     }

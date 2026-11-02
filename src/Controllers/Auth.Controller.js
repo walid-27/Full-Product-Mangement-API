@@ -1,5 +1,5 @@
 const AppError = require("../utils/AppError")
-const AuthServices = require('../Services/Auth.Service')
+const { Auth: AuthServices } = require('../Services')
 
 
 
@@ -37,11 +37,21 @@ const AuthServices = require('../Services/Auth.Service')
         }
     };
 
+    // Returns the signed-in user (used to restore a session on page reload)
+    const profile = async (req, res, next)=>{
+        try{
+            const user = await AuthServices.profile(req.user.userId)
+
+            return res.status(200).json({ user })
+
+        }catch(err){
+            return next(err)
+        }
+    };
 
 
-
- 
     module.exports = {
     register,
-    login
- }   
+    login,
+    profile
+ }

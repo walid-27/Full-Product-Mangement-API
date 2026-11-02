@@ -20,4 +20,8 @@ router.post("/stock-out/:id",
      AuthMiddleware,
      inventroy.OutStock)
 
+     router.get("/movements",
+     AuthMiddleware,
+     inventroy.getMovements)
+
 module.exports = router;

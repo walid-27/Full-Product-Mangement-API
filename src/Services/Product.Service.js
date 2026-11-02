@@ -8,7 +8,7 @@ const fsPromises = require("fs/promises");
 
     const createProduct = async (data, file, userId)=>{
 
-        const {name, price, category} = data
+        const {name, price, category, stock, lowStockThreshold, minStock} = data
 
         if(!file) throw new AppError("check your form ", 400);
             
@@ -27,7 +27,10 @@ const fsPromises = require("fs/promises");
             price: price,
             category: category,
             owner: userId,
-            image: file.filename
+            image: file.filename,
+            ...(stock !== undefined ? { stock: Number(stock) } : {}),
+            ...(lowStockThreshold !== undefined ? { lowStockThreshold: Number(lowStockThreshold) } : {}),
+            ...(minStock !== undefined ? { minStock: Number(minStock) } : {})
         })
         
         return {
@@ -117,10 +120,13 @@ const fsPromises = require("fs/promises");
             
             if (file) findPrdct.image = file.filename
 
-        const {name, price, category} = data
+        const {name, price, category, stock, lowStockThreshold, minStock} = data
         if (name !== undefined) findPrdct.name = name;
         if (price !== undefined) findPrdct.price = price;
         if (category !== undefined) findPrdct.category = category;
+        if (stock !== undefined) findPrdct.stock = Number(stock);
+        if (lowStockThreshold !== undefined) findPrdct.lowStockThreshold = Number(lowStockThreshold);
+        if (minStock !== undefined) findPrdct.minStock = Number(minStock);
         await findPrdct.save();
             if(file &&
             imageBeforeUpdate &&
@@ -187,66 +193,81 @@ const fsPromises = require("fs/promises");
 
     //Analysis Products
     const analysisProducts = async (userId) => {
-        const resualts = await Product.aggregate([
-            {
-                $match: {
-                    owner:new mongoose.Types.ObjectId(userId)
-                }
-            },
+        const owner = new mongoose.Types.ObjectId(userId)
+
+        const [totals] = await Product.aggregate([
+            { $match: { owner } },
             {
                 $group: {
                     _id: null,
-                    owner: { $first: "$owner" },
                     totalProducts: { $sum: 1 },
                     totalStock: { $sum: "$stock" },
-                    // totalPrice: { $sum: "$price" },
-                    // averagePrice: { $avg: "$price" },
                     totalstockValue: { $sum: { $multiply: ["$price", "$stock"] } },
-                    
+                    averagePrice: { $avg: "$price" },
+                    totalPrice: { $sum: "$price" },
+                    lowStockCount: {
+                        $sum: {
+                            $cond: [
+                                { $and: [ { $gt: ["$stock", 0] }, { $lte: ["$stock", { $ifNull: ["$lowStockThreshold", 5] }] } ] },
+                                1,
+                                0
+                            ]
+                        }
+                    },
+                    outOfStockCount: { $sum: { $cond: [{ $eq: ["$stock", 0] }, 1, 0] } }
+                }
+            }
+        ])
+
+        if (!totals) {
+            return {
+                totalProducts: 0,
+                totalStock: 0,
+                totalstockValue: 0,
+                totalStockValue: 0,
+                averagePrice: 0,
+                totalPrice: 0,
+                lowStockCount: 0,
+                outOfStockCount: 0,
+                byCategory: []
+            }
+        }
+
+        const byCategory = await Product.aggregate([
+            { $match: { owner } },
+            {
+                $group: {
+                    _id: { $ifNull: ["$category", "Uncategorized"] },
+                    products: { $sum: 1 },
+                    stock: { $sum: "$stock" },
+                    value: { $sum: { $multiply: ["$price", "$stock"] } }
                 }
             },
-            // {
-            //     $lookup: {
-            //         from: "authmodels", // The name of the Auth collection
-            //         localField: "owner",
-            //         foreignField: "_id",
-            //         as: "userDetails" 
-            //     }
-            // },{
-            //     $unwind: "$userDetails"
-            // },{
+            { $sort: { value: -1 } },
             {
                 $project: {
                     _id: 0,
-                category: "$_id",
-                totalProducts: 1,
-                totalStock: 1,  
-                // averagePrice: 1,
-                totalstockValue: 1,
-                userDetails: {
-                    name: "$userDetails.name",
+                    category: "$_id",
+                    products: 1,
+                    stock: 1,
+                    value: 1
                 }
             }
-        },
-            {
-                $sort: { totalProducts: -1 } // Sort by totalProducts in descending order
-            }
         ])
- 
-         if(resualts.length === 0){ 
-        return { 
-        totalProducts: 0, 
-        totalStock: 0, 
-        totalStockValue: 0, 
-        averagePrice: 0 
-    }; 
-    } 
- 
-        return resualts[0]; 
-    } 
- 
- 
-    
+
+        return {
+            totalProducts: totals.totalProducts,
+            totalStock: totals.totalStock,
+            totalstockValue: totals.totalstockValue,
+            totalStockValue: totals.totalstockValue,
+            averagePrice: totals.averagePrice,
+            totalPrice: totals.totalPrice,
+            lowStockCount: totals.lowStockCount,
+            outOfStockCount: totals.outOfStockCount,
+            byCategory
+        }
+    }
+
  module.exports = { 
     createProduct, 
     getProduct, 

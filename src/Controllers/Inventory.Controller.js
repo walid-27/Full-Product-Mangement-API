@@ -1,4 +1,4 @@
-const inventory = require("../Services/Inventory.Service")
+const { Inventory: inventory } = require("../Services")
 
     const StockIn = async(req, res, next)=>{
         
@@ -48,9 +48,26 @@ const inventory = require("../Services/Inventory.Service")
         }
     }
 
+    // Stock movement history (audit trail of stock-in / stock-out)
+    const getMovements = async(req, res, next)=>{
+        try{
+            const movements = await inventory.getMovements(
+                req.user.userId,
+                req.query.action,
+                req.query.product,
+                req.query.page,
+                req.query.limit
+            )
+            res.status(200).json(movements)
+        }catch(err){
+            next(err)
+        }
+    }
+
     module.exports = {
         StockIn,
         StockOut,
         stockAlert,
-        OutStock
+        OutStock,
+        getMovements
     }

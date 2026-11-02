@@ -68,7 +68,18 @@ const jwt = require('jsonwebtoken')
     }
 
 
+    const profile = async (userId)=>{
+
+        const user = await Auth.findById(userId).select("name email createdAt")
+
+        if(!user) throw new AppError("User not found", 404);
+
+        return user;
+    }
+
+
 module.exports = {
     register, 
-    login
+    login,
+    profile
 }    

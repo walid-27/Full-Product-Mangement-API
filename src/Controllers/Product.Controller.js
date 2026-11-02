@@ -1,4 +1,5 @@
-const ProductServices = require("../Services/Product.Service");
+const { Product: ProductServices } = require("../Services");
+const AppError = require("../utils/AppError");
 
 
 
@@ -15,10 +16,10 @@ const ProductServices = require("../Services/Product.Service");
 
         }catch(err){
             if (err.code === 11000) {
-                throw new AppError("Product already exists", 409);
-                }
+                return next(new AppError("Product already exists", 409));
+            }
+            return next(err)
         }
-        next(err)
     }
 
     const getProduct = async(req, res, next)=>{
