@@ -1,4 +1,4 @@
-const Order = require("../Services/Orders.Service")
+const { Orders: Order } = require("../Services")
 
 
     const createOrder = async(req, res, next)=>{

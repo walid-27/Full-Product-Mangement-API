@@ -11,7 +11,12 @@
   },
   "scripts": {
     "dev": "nodemon server.js",
-    "test": "jest --runInBand"
+    "test": "jest --runInBand",
+    "start": "node server.js",
+    "seed": "node scripts/seed.js",
+    "setup": "npm install && cd frontend && npm install && npm run build",
+    "dev:web": "npm --prefix frontend run dev",
+    "build:web": "npm --prefix frontend run build"
   },
   "devDependencies": {
     "jest": "^30.5.2",

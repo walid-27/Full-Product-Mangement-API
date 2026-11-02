@@ -3,6 +3,7 @@ const Order = require("../models/Order");
 const Product = require("../models/Product");
 const AppError = require("../utils/AppError");
 const inventroy = require("../Services/Inventory.Service")
+const { runAtomically } = require("../utils/transaction")
 
     const createOrder = async(data, userId)=>{
         const {products, userInfo} = data;
@@ -63,50 +64,41 @@ const inventroy = require("../Services/Inventory.Service")
         });
         // now transition time
 
-        const session = await mongoose.startSession();
-            const StockOut = inventroy.StockOut;
-        try{
-            const createOrder = await session.withTransaction(async ()=>{
+        const StockOut = inventroy.StockOut;
 
-                 for(const prdct of orderProduct){
-                    await StockOut( { quantity: prdct.quantity },
-                        prdct.product,
-                        userId,
-                        session
-                    );
-                }
+        const createOrder = await runAtomically(async (session)=>{
 
-                const [order] = await Order.create(
-                [{
-                    owner: userId,
-                    products: orderProduct,
-                    userInfo: { 
-                        name: userInfo.name,
-                        number: userInfo.number,
-                        city: userInfo.city,
-                        address: userInfo.address,
-                        delivery: userInfo.delivery
-                    },
-                        totalPrice: totalPrice,
-                        status: "pending"
-                    }]
-                    ,{session}
-            
-            )
+             for(const prdct of orderProduct){
+                await StockOut( { quantity: prdct.quantity },
+                    prdct.product,
+                    userId,
+                    session
+                );
+            }
 
-                return order;
-            });
-               
+            const [order] = await Order.create(
+            [{
+                owner: userId,
+                products: orderProduct,
+                userInfo: {
+                    name: userInfo.name,
+                    number: userInfo.number,
+                    city: userInfo.city,
+                    address: userInfo.address,
+                    delivery: userInfo.delivery
+                },
+                    totalPrice: totalPrice,
+                    status: "pending"
+                }]
+                , session ? { session } : {}
+
+        )
+
+            return order;
+        });
 
         return createOrder;
-        }finally {
-            await session.endSession();
-        } 
-                
-    
-        
 
-        
     }
 
     const getAllOrder = async(userId, querySearch, queryStatus, queryPage, queryLimit, querySort)=>{
@@ -146,6 +138,7 @@ const inventroy = require("../Services/Inventory.Service")
             : "createdAt";
     
         const geTOrders = await Order.find(filter)
+                                        .populate("products.product", "name image category price")
                                         .sort({[sortField]: -1})
                                         .skip(skip)
                                         .limit(limit)
@@ -173,7 +166,7 @@ const inventroy = require("../Services/Inventory.Service")
         const findOrder = await Order.findOne({
             _id: orderId,
             owner: userId
-        })
+        }).populate("products.product", "name image category price stock")
 
         if(!findOrder) throw new AppError("Order not Founded", 404);
 
@@ -195,7 +188,9 @@ const inventroy = require("../Services/Inventory.Service")
             throw new AppError("Invalid order status", 400);
         }
 
-        const findOrderAndUpdateStatus = await Order.findOne(
+        if (!mongoose.isValidObjectId(orderId)) {throw new AppError("Invalid order ID", 400);}
+
+        const findOrderAndUpdateStatus = await Order.findOneAndUpdate(
             {
                 _id: orderId,
                 owner: userId
@@ -207,13 +202,14 @@ const inventroy = require("../Services/Inventory.Service")
                 new: true,
                 runValidators: true
             }
-        )
+        ).populate("products.product", "name image category price")
 
-        if(!findOrder) throw new AppError("Any Order founded with this Id", 404);
+        if(!findOrderAndUpdateStatus) throw new AppError("Any Order founded with this Id", 404);
 
         return {
             message: "the status has been updated",
-            findOrderAndUpdateStatus}
+            order: findOrderAndUpdateStatus
+        }
     }
     module.exports = {
         createOrder ,
